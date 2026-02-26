@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>File Chase Dashboard — Ambala Division NR</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --panel: #0e1520;
+    --panel2: #121b2a;
+    --border: #1a2740;
+    --accent: #f59e0b;
+    --red: #ef4444;
+    --green: #10b981;
+    --blue: #3b82f6;
+    --purple: #8b5cf6;
+    --text: #dde4f0;
+    --muted: #4a607a;
+    --font-mono: 'Space Mono', monospace;
+    --font-sans: 'DM Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-sans); min-height: 100vh; }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(59,130,246,0.07) 0%, transparent 60%),
+      linear-gradient(rgba(26,39,64,0.4) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(26,39,64,0.4) 1px, transparent 1px);
+    background-size: 100% 100%, 48px 48px, 48px 48px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: relative; z-index: 10;
+    background: linear-gradient(180deg, rgba(14,21,32,0.98) 0%, transparent 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-box {
+    width: 44px; height: 44px; border: 2px solid var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--accent);
+    position: relative;
+  }
+  .brand-box::after { content:''; position:absolute; inset:4px; border:1px solid rgba(245,158,11,.25); }
+  .brand-info h1 { font-size: 17px; font-weight: 600; color: #fff; letter-spacing:.02em; }
+  .brand-info p { font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-top:2px; letter-spacing:.06em; }
+  .hdr-right { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .badge { display:flex; align-items:center; gap:6px; padding:5px 12px; font-family:var(--font-mono); font-size:11px; border:1px solid; }
+  .badge.live { border-color:rgba(16,185,129,.4); color:var(--green); background:rgba(16,185,129,.07); }
+  .badge.upload { border-color:rgba(59,130,246,.4); color:var(--blue); background:rgba(59,130,246,.07); cursor:pointer; transition:.2s; }
+  .badge.upload:hover { border-color:var(--blue); background:rgba(59,130,246,.15); }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--green); animation: blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  #clockEl { font-family:var(--font-mono); font-size:11px; color:var(--muted); }
+
+  /* ── UPLOAD ZONE ── */
+  #uploadZone {
+    position: relative; z-index: 5;
+    margin: 20px 28px 0;
+    border: 2px dashed var(--border);
+    padding: 32px;
+    text-align: center;
+    transition: .3s;
+    cursor: pointer;
+    background: rgba(14,21,32,0.6);
+  }
+  #uploadZone.drag { border-color: var(--accent); background: rgba(245,158,11,.05); }
+  #uploadZone.loaded { border-color: var(--green); background: rgba(16,185,129,.05); }
+  #uploadZone h3 { font-size: 15px; color: var(--text); margin-bottom: 6px; }
+  #uploadZone p { font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
+  #uploadZone .upload-icon { font-size: 36px; margin-bottom: 12px; }
+  #fileInput { display: none; }
+  .upload-btn {
+    margin-top: 16px;
+    display: inline-block;
+    padding: 8px 24px;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    background: rgba(245,158,11,.08);
+    transition: .2s;
+  }
+  .upload-btn:hover { background: rgba(245,158,11,.18); }
+
+  /* ── PARSING OVERLAY ── */
+  #parsingOverlay {
+    display: none;
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(8,12,20,.85);
+    align-items: center; justify-content: center; flex-direction: column; gap: 20px;
+  }
+  #parsingOverlay.show { display: flex; }
+  .spinner {
+    width: 52px; height: 52px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #parsingMsg { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing:.05em; }
+  #parsingStep { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+  /* ── MAIN ── */
+  main { position: relative; z-index: 5; padding: 20px 28px 28px; display: grid; gap: 18px; }
+
+  /* ── THRESHOLD BAR ── */
+  .ctrl-bar {
+    background: var(--panel); border: 1px solid var(--border);
+    padding: 16px 22px;
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  }
+  .ctrl-label { font-family: var(--font-mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing:.1em; white-space: nowrap; }
+  .thresh-wrap { display:flex; align-items:center; gap:12px; flex:1; min-width:220px; }
+  #threshNum { font-family: var(--font-mono); font-size: 30px; font-weight: 700; color: var(--accent); min-width:50px; text-align:center; }
+  input[type=range] {
+    flex:1; -webkit-appearance:none; height:3px; background:var(--border); outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:18px; height:18px; background:var(--accent); cursor:pointer; box-shadow:0 0 10px rgba(245,158,11,.5);
+  }
+  .qbtns { display:flex; gap:7px; flex-wrap:wrap; }
+  .qbtn {
+    background:transparent; border:1px solid var(--border); color:var(--muted);
+    padding:5px 12px; font-family:var(--font-mono); font-size:10px; cursor:pointer; transition:.15s; text-transform:uppercase;
+  }
+  .qbtn:hover,.qbtn.on { border-color:var(--accent); color:var(--accent); background:rgba(245,158,11,.08); }
+  .sbtn {
+    background:transparent; border:1px solid var(--border); color:var(--muted);
+    padding:5px 12px; font-family:var(--font-mono); font-size:10px; cursor:pointer; transition:.15s; text-transform:uppercase;
+  }
+  .sbtn:hover,.sbtn.on { border-color:var(--blue); color:var(--blue); background:rgba(59,130,246,.08); }
+
+  /* ── STAT CARDS ── */
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; }
+  .sc {
+    background:var(--panel); border:1px solid var(--border);
+    padding:18px; position:relative; overflow:hidden; transition:.3s;
+  }
+  .sc::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; }
+  .sc.s1::before{background:var(--red);}
+  .sc.s2::before{background:var(--blue);}
+  .sc.s3::before{background:var(--accent);}
+  .sc.s4::before{background:var(--green);}
+  .sc.s5::before{background:var(--muted);}
+  .sc.s6::before{background:var(--purple);}
+  .sc-lbl { font-family:var(--font-mono); font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px; }
+  .sc-val { font-family:var(--font-mono); font-size:34px; font-weight:700; line-height:1; transition:.4s; }
+  .sc.s1 .sc-val{color:var(--red);}
+  .sc.s2 .sc-val{color:var(--blue);}
+  .sc.s3 .sc-val{color:var(--accent);}
+  .sc.s4 .sc-val{color:var(--green);}
+  .sc.s5 .sc-val{color:var(--muted);}
+  .sc.s6 .sc-val{color:var(--purple);}
+  .sc-sub { font-size:11px; color:var(--muted); margin-top:5px; }
+
+  /* ── TICKER ── */
+  .ticker {
+    background:var(--panel2); border:1px solid var(--border);
+    padding:9px 16px; display:flex; align-items:center; gap:12px; overflow:hidden;
+  }
+  .ticker-lbl { font-family:var(--font-mono); font-size:10px; color:var(--accent); white-space:nowrap; text-transform:uppercase; }
+  .ticker-scroll { flex:1; overflow:hidden; }
+  .ticker-inner { white-space:nowrap; animation: scroll-left 50s linear infinite; font-family:var(--font-mono); font-size:11px; color:var(--muted); }
+  @keyframes scroll-left { from{transform:translateX(100%)} to{transform:translateX(-100%)} }
+
+  /* ── CONTENT GRID ── */
+  .cg { display:grid; grid-template-columns:1fr 300px; gap:18px; align-items:start; }
+  @media(max-width:860px){.cg{grid-template-columns:1fr;}}
+
+  /* ── TABLE PANEL ── */
+  .tpanel { background:var(--panel); border:1px solid var(--border); overflow:hidden; }
+  .ph {
+    padding:14px 18px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  }
+  .pt { font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.09em; }
+  .cnt-chip {
+    font-family:var(--font-mono); font-size:10px; padding:3px 10px;
+    background:rgba(59,130,246,.1); border:1px solid rgba(59,130,246,.25); color:var(--blue);
+  }
+  .sbar {
+    padding:11px 18px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; gap:10px;
+  }
+  .sbar input {
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--text); font-family:var(--font-sans); font-size:13px;
+  }
+  .sbar input::placeholder{color:var(--muted);}
+  .sbar-icon{color:var(--muted);font-size:15px;}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  thead th {
+    padding:9px 14px; text-align:left;
+    font-family:var(--font-mono); font-size:9px; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--muted); border-bottom:1px solid var(--border); background:var(--panel2);
+    cursor:pointer; white-space:nowrap; user-select:none;
+  }
+  thead th:hover{color:var(--accent);}
+  tbody tr { border-bottom:1px solid rgba(26,39,64,0.7); transition:background .12s; animation:rowIn .25s ease both; }
+  @keyframes rowIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:translateX(0)}}
+  tbody tr:hover{background:rgba(59,130,246,.04);}
+  tbody tr.fr{background:rgba(239,68,68,.04);}
+  tbody tr.fr:hover{background:rgba(239,68,68,.09);}
+  td{padding:10px 14px;vertical-align:top;line-height:1.45;}
+  .fno{font-family:var(--font-mono);font-size:9px;color:var(--blue);}
+  .comp{font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:2px;}
+  .subj{font-size:11px;color:var(--text);max-width:220px;}
+  .ofcr{font-size:11px;color:var(--text);white-space:nowrap;}
+  .desig{font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:2px;}
+  .db{display:inline-flex;align-items:center;justify-content:center;min-width:40px;padding:3px 7px;font-family:var(--font-mono);font-size:12px;font-weight:700;}
+  .db.crit{background:rgba(220,38,38,.15);color:#ef4444;border:1px solid rgba(220,38,38,.3);}
+  .db.warn{background:rgba(217,119,6,.15);color:#f59e0b;border:1px solid rgba(217,119,6,.3);}
+  .db.ok{background:rgba(5,150,105,.15);color:#10b981;border:1px solid rgba(5,150,105,.3);}
+  .db.prk{background:rgba(74,96,122,.1);color:#6b7f95;border:1px solid rgba(74,96,122,.2);font-size:9px;}
+  .db.new{background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.3);font-size:9px;}
+  .stc{font-family:var(--font-mono);font-size:9px;padding:2px 7px;text-transform:uppercase;}
+  .stc.inbox{background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.2);}
+  .stc.parked{background:rgba(74,96,122,.1);color:var(--muted);border:1px solid rgba(74,96,122,.2);}
+  .stc.new{background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.3);}
+  .daybar{width:50px;height:2px;background:var(--border);margin-top:4px;}
+  .daybar-f{height:100%;max-width:100%;}
+  .empty{padding:50px 20px;text-align:center;color:var(--muted);font-family:var(--font-mono);font-size:12px;}
+
+  /* ── SIDE ── */
+  .side{display:flex;flex-direction:column;gap:16px;}
+  .spanel{background:var(--panel);border:1px solid var(--border);overflow:hidden;}
+  .oi{padding:11px 14px;border-bottom:1px solid rgba(26,39,64,.6);display:flex;align-items:center;gap:10px;transition:background .12s;}
+  .oi:hover{background:var(--panel2);}
+  .oi:last-child{border-bottom:none;}
+  .oi-rank{font-family:var(--font-mono);font-size:9px;color:var(--muted);min-width:18px;}
+  .oi-info{flex:1;min-width:0;}
+  .oi-name{font-size:12px;color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .oi-sub{font-family:var(--font-mono);font-size:9px;color:var(--muted);margin-top:2px;}
+  .oi-bar{height:3px;background:var(--border);margin-top:5px;}
+  .oi-bar-f{height:100%;background:linear-gradient(90deg,var(--blue),var(--accent));transition:width .5s;}
+  .oi-r{text-align:right;}
+  .oi-cnt{font-family:var(--font-mono);font-size:11px;color:var(--accent);}
+  .oi-max{font-family:var(--font-mono);font-size:9px;margin-top:2px;}
+  .si{padding:9px 14px;border-bottom:1px solid rgba(26,39,64,.5);display:flex;align-items:center;gap:10px;font-size:11px;}
+  .si:last-child{border-bottom:none;}
+  .si-name{font-family:var(--font-mono);font-size:9px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .si-cnt{font-family:var(--font-mono);font-size:11px;color:var(--text);}
+  .si-max{font-family:var(--font-mono);font-size:9px;color:var(--red);white-space:nowrap;}
+
+  /* ── CHANGE LOG ── */
+  .cl-item{padding:10px 16px;border-bottom:1px solid rgba(26,39,64,.5);display:flex;gap:10px;align-items:flex-start;}
+  .cl-item:last-child{border-bottom:none;}
+  .cl-tag{font-family:var(--font-mono);font-size:9px;padding:2px 7px;white-space:nowrap;}
+  .cl-tag.new{background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.3);}
+  .cl-tag.moved{background:rgba(59,130,246,.15);color:var(--blue);border:1px solid rgba(59,130,246,.3);}
+  .cl-tag.esc{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3);}
+  .cl-body{font-size:11px;color:var(--muted);}
+  .cl-body strong{color:var(--text);font-weight:500;}
+
+  /* ── FOOTER ── */
+  footer{position:relative;z-index:5;border-top:1px solid var(--border);padding:10px 28px;display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--muted);}
+
+  .no-data{padding:60px 20px;text-align:center;}
+  .no-data .nd-icon{font-size:48px;margin-bottom:16px;}
+  .no-data p{font-family:var(--font-mono);font-size:12px;color:var(--muted);}
+</style>
+</head>
+<body>
+
+<!-- PARSING OVERLAY -->
+<div id="parsingOverlay">
+  <div class="spinner"></div>
+  <div id="parsingMsg">READING PDF…</div>
+  <div id="parsingStep">Extracting file movement data</div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="brand">
+    <div class="brand-box">NR</div>
+    <div class="brand-info">
+      <h1>File Chase Dashboard</h1>
+      <p>AMBALA DIVISION · MECHANICAL DEPT · eOFFICE NIC</p>
+    </div>
+  </div>
+  <div class="hdr-right">
+    <div class="badge live"><div class="dot"></div> LIVE</div>
+    <label class="badge upload" for="fileInput">⬆ Upload New PDF</label>
+    <input type="file" id="fileInput" accept=".pdf">
+    <span id="clockEl">—</span>
+  </div>
+</header>
+
+<!-- UPLOAD ZONE (shown when no data) -->
+<div id="uploadZone">
+  <div class="upload-icon">📂</div>
+  <h3>Drop your eOffice File Search PDF here</h3>
+  <p>Every morning, download the latest PDF from eOffice and upload it here.<br>The dashboard auto-updates — new files, movements & pending days all refresh instantly.</p>
+  <label class="upload-btn" for="fileInput">Browse PDF File</label>
+</div>
+
+<!-- MAIN DASHBOARD (hidden until data loaded) -->
+<main id="dashboard" style="display:none;">
+
+  <!-- THRESHOLD & FILTERS -->
+  <div class="ctrl-bar">
+    <span class="ctrl-label">⚑ Threshold</span>
+    <div class="thresh-wrap">
+      <div id="threshNum">5</div>
+      <input type="range" id="threshSlider" min="0" max="30" value="5">
+      <span class="ctrl-label">days</span>
+    </div>
+    <div class="qbtns">
+      <button class="qbtn" onclick="setT(0)">ALL</button>
+      <button class="qbtn" onclick="setT(3)">≥3d</button>
+      <button class="qbtn on" onclick="setT(5)">≥5d</button>
+      <button class="qbtn" onclick="setT(10)">≥10d</button>
+      <button class="qbtn" onclick="setT(15)">≥15d</button>
+      <button class="qbtn" onclick="setT(20)">≥20d</button>
+    </div>
+    <div class="qbtns">
+      <button class="sbtn on" id="bAll" onclick="setSt('all')">ALL</button>
+      <button class="sbtn" id="bInbox" onclick="setSt('Inbox')">INBOX</button>
+      <button class="sbtn" id="bParked" onclick="setSt('Parked')">PARKED</button>
+      <button class="sbtn" id="bNew" onclick="setSt('New')">NEW TODAY</button>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="sc s1"><div class="sc-lbl">🔴 Files Flagged</div><div class="sc-val" id="sFlag">—</div><div class="sc-sub">Pending ≥ Threshold</div></div>
+    <div class="sc s2"><div class="sc-lbl">📂 Total Files</div><div class="sc-val" id="sTotal">—</div><div class="sc-sub">In Current PDF</div></div>
+    <div class="sc s3"><div class="sc-lbl">⚠ Max Pending</div><div class="sc-val" id="sMax">—</div><div class="sc-sub">Longest Stalled</div></div>
+    <div class="sc s4"><div class="sc-lbl">✓ Below Threshold</div><div class="sc-val" id="sClean">—</div><div class="sc-sub">Active & Moving</div></div>
+    <div class="sc s5"><div class="sc-lbl">⏸ Parked</div><div class="sc-val" id="sPark">—</div><div class="sc-sub">Awaiting Action</div></div>
+    <div class="sc s6"><div class="sc-lbl">✨ New Today</div><div class="sc-val" id="sNew">—</div><div class="sc-sub">Added in Latest PDF</div></div>
+  </div>
+
+  <!-- TICKER -->
+  <div class="ticker">
+    <span class="ticker-lbl">CRITICAL ▶</span>
+    <div class="ticker-scroll"><div class="ticker-inner" id="tickerText">—</div></div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="cg">
+    <!-- TABLE -->
+    <div class="tpanel">
+      <div class="ph">
+        <span class="pt">📋 File Tracking Register</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="cnt-chip" id="tblCnt">0 files</span>
+          <span id="pdfDateEl" style="font-family:var(--font-mono);font-size:10px;color:var(--muted);"></span>
+        </div>
+      </div>
+      <div class="sbar">
+        <span class="sbar-icon">⌕</span>
+        <input type="text" id="searchInput" placeholder="Search subject, officer, file no…">
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="srt('sno')">#</th>
+              <th onclick="srt('comp')">Comp No</th>
+              <th onclick="srt('subject')">Subject</th>
+              <th onclick="srt('officer')">Currently With</th>
+              <th onclick="srt('openDate')">Opened</th>
+              <th onclick="srt('status')">Status</th>
+              <th onclick="srt('days')">Pending ▼</th>
+            </tr>
+          </thead>
+          <tbody id="tBody"></tbody>
+        </table>
+        <div id="emptyEl" class="empty" style="display:none;">No files match current filters</div>
+      </div>
+    </div>
+
+    <!-- SIDE -->
+    <div class="side">
+
+      <!-- CHANGE LOG -->
+      <div class="spanel" id="changeLogPanel">
+        <div class="ph"><span class="pt">🔄 Changes vs Previous</span><span class="cnt-chip" id="chgCnt">0 changes</span></div>
+        <div id="changeLog"><div style="padding:16px;font-size:11px;color:var(--muted);font-family:var(--font-mono);">Upload a 2nd PDF to see changes</div></div>
+      </div>
+
+      <!-- OFFICER LOAD -->
+      <div class="spanel">
+        <div class="ph"><span class="pt">👤 Officer Load</span><span class="cnt-chip" id="oCnt">—</span></div>
+        <div id="oList"></div>
+      </div>
+
+      <!-- SECTION -->
+      <div class="spanel">
+        <div class="ph"><span class="pt">🏢 Section Breakdown</span></div>
+        <div id="sList"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>eOffice NIC · Ambala Division NR · Mechanical Dept · File Chase Dashboard</span>
+  <span id="footerInfo">No data loaded</span>
+</footer>
+
+<script>
+// ── STATE ──
+let FILES = [];
+let PREV_FILES = [];
+let CHANGES = [];
+let threshold = 5;
+let statusFilter = 'all';
+let searchQ = '';
+let sortCol = 'days';
+let sortDir = -1;
+let pdfDate = '';
+
+// ── CLOCK ──
+setInterval(()=>{
+  const n = new Date();
+  document.getElementById('clockEl').textContent =
+    n.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) + ' · ' +
+    n.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+},1000);
+
+// ── DRAG & DROP ──
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e=>{ e.preventDefault(); zone.classList.add('drag'); });
+zone.addEventListener('dragleave', ()=>zone.classList.remove('drag'));
+zone.addEventListener('drop', e=>{ e.preventDefault(); zone.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+document.getElementById('fileInput').addEventListener('change', e=>{ if(e.target.files[0]) handleFile(e.target.files[0]); });
+
+// ── PDF HANDLER ──
+async function handleFile(file) {
+  if (!file || !file.name.endsWith('.pdf')) return alert('Please upload a PDF file.');
+
+  showOverlay('READING PDF…', 'Converting to base64…');
+
+  // Save previous for diff
+  if (FILES.length > 0) {
+    PREV_FILES = JSON.parse(JSON.stringify(FILES));
+  }
+
+  // Convert to base64
+  const b64 = await fileToBase64(file);
+  pdfDate = file.name.replace('.pdf','') + ' · ' + new Date().toLocaleDateString('en-IN');
+
+  showOverlay('CALLING AI…', 'Claude is parsing the eOffice table…');
+
+  try {
+    const parsed = await parseWithClaude(b64);
+    FILES = parsed;
+    CHANGES = computeChanges(PREV_FILES, FILES);
+    zone.classList.add('loaded');
+    zone.style.display = 'none';
+    document.getElementById('dashboard').style.display = 'grid';
+    document.getElementById('pdfDateEl').textContent = file.name;
+    document.getElementById('footerInfo').textContent = `Loaded: ${file.name} · ${FILES.length} files`;
+    hideOverlay();
+    render();
+  } catch(err) {
+    hideOverlay();
+    alert('Error parsing PDF: ' + err.message);
+    console.error(err);
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((res,rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('File read failed'));
+    r.readAsDataURL(file);
+  });
+}
+
+// ── CLAUDE PARSING ──
+async function parseWithClaude(b64) {
+  showOverlay('PARSING…', 'Extracting file movement records…');
+
+  const systemPrompt = `You are a data extraction engine for Indian government eOffice file movement PDFs. 
+Extract EVERY file record from the table in this PDF.
+Return ONLY a valid JSON array — no markdown, no explanation, no code fences.
+
+Each object must have these exact keys:
+- sno: number (serial number)
+- comp: string (Computer No, e.g. "E 361160")
+- fileNo: string (File No)
+- subject: string (full subject text)
+- officer: string (first name + last name from "Currently With", before the comma if present)
+- designation: string (designation part, after the comma)
+- section: string (Section column)
+- department: string (Department column)
+- openDate: string (Opening Date as shown)
+- status: string ("Inbox" or "Parked")
+- days: number or null (Pending Days; null if Parked or blank)
+- forwardingRemarks: string (Forwarding Remarks column, empty string if blank)
+
+Important:
+- Extract ALL rows across ALL pages
+- If Pending Days is 0, set days: 0 (not null)
+- If status is Parked or days column is blank/dash, set days: null
+- Preserve exact subject text
+- Return only the JSON array`;
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 8000,
+      system: systemPrompt,
+      messages: [{
+        role: 'user',
+        content: [{
+          type: 'document',
+          source: { type: 'base64', media_type: 'application/pdf', data: b64 }
+        }, {
+          type: 'text',
+          text: 'Extract all file records from this eOffice File Search PDF and return them as a JSON array.'
+        }]
+      }]
+    })
+  });
+
+  if (!response.ok) {
+    const err = await response.text();
+    throw new Error('API error: ' + err);
+  }
+
+  const data = await response.json();
+  const raw = data.content.map(c => c.text || '').join('');
+
+  // Clean and parse JSON
+  const clean = raw.replace(/```json|```/g,'').trim();
+  const startIdx = clean.indexOf('[');
+  const endIdx = clean.lastIndexOf(']');
+  if (startIdx === -1 || endIdx === -1) throw new Error('No JSON array found in response');
+  return JSON.parse(clean.slice(startIdx, endIdx+1));
+}
+
+// ── DIFF LOGIC ──
+function computeChanges(prev, curr) {
+  if (!prev.length) return [];
+  const changes = [];
+  const prevMap = {};
+  prev.forEach(f => prevMap[f.comp] = f);
+  const currMap = {};
+  curr.forEach(f => currMap[f.comp] = f);
+
+  // New files
+  curr.forEach(f => {
+    if (!prevMap[f.comp]) {
+      f._isNew = true;
+      changes.push({ type:'new', file:f, label:'NEW FILE', desc:`<strong>${f.comp}</strong> — ${f.subject.slice(0,60)}…` });
+    }
+  });
+
+  // Moved / Escalated
+  curr.forEach(f => {
+    const p = prevMap[f.comp];
+    if (!p) return;
+    if (p.officer !== f.officer) {
+      changes.push({ type:'moved', file:f, label:'FORWARDED', desc:`<strong>${f.comp}</strong> moved from <strong>${p.officer}</strong> → <strong>${f.officer}</strong>` });
+    }
+    if (p.days !== null && f.days !== null && f.days > p.days + 2) {
+      changes.push({ type:'esc', file:f, label:'ESCALATED', desc:`<strong>${f.comp}</strong> jumped from ${p.days}d to <strong>${f.days}d</strong> — ${f.officer}` });
+    }
+  });
+
+  return changes;
+}
+
+// ── CONTROLS ──
+function setT(v) {
+  threshold = v;
+  document.getElementById('threshSlider').value = v;
+  document.getElementById('threshNum').textContent = v;
+  document.querySelectorAll('.qbtn').forEach(b=>b.classList.remove('on'));
+  event.target.classList.add('on');
+  render();
+}
+document.getElementById('threshSlider').addEventListener('input', function(){
+  threshold = +this.value;
+  document.getElementById('threshNum').textContent = threshold;
+  document.querySelectorAll('.qbtn').forEach(b=>b.classList.remove('on'));
+  render();
+});
+function setSt(s) {
+  statusFilter = s;
+  ['bAll','bInbox','bParked','bNew'].forEach(id=>document.getElementById(id).classList.remove('on'));
+  const map={all:'bAll',Inbox:'bInbox',Parked:'bParked',New:'bNew'};
+  document.getElementById(map[s]).classList.add('on');
+  render();
+}
+document.getElementById('searchInput').addEventListener('input', function(){ searchQ=this.value.trim(); render(); });
+function srt(col){ if(sortCol===col) sortDir*=-1; else{sortCol=col;sortDir=-1;} render(); }
+
+// ── FILTER ──
+function getFiltered() {
+  return FILES.filter(f => {
+    if (statusFilter === 'New' && !f._isNew) return false;
+    if (statusFilter === 'Inbox' && f.status !== 'Inbox') return false;
+    if (statusFilter === 'Parked' && f.status !== 'Parked') return false;
+    if (threshold > 0 && f.days !== null && f.days < threshold) return false;
+    if (threshold > 0 && f.days === null && statusFilter !== 'Parked' && statusFilter !== 'New') return false;
+    if (searchQ) {
+      const q = searchQ.toLowerCase();
+      if (![f.subject,f.officer,f.fileNo,f.comp,f.section,f.designation].some(x=>x&&x.toLowerCase().includes(q))) return false;
+    }
+    return true;
+  });
+}
+
+// ── RENDER ──
+function render() {
+  const filtered = getFiltered();
+  const inboxDays = FILES.filter(f=>f.days!==null).map(f=>f.days);
+  const maxAllDays = inboxDays.length ? Math.max(...inboxDays) : 0;
+  const viewDays = filtered.filter(f=>f.days!==null).map(f=>f.days);
+  const viewMax = viewDays.length ? Math.max(...viewDays) : 0;
+  const flagged = filtered.filter(f=>f.days!==null&&f.days>=threshold).length;
+  const below = filtered.filter(f=>f.days!==null&&f.days<threshold).length;
+  const parked = FILES.filter(f=>f.status==='Parked').length;
+  const newToday = FILES.filter(f=>f._isNew).length;
+
+  // Stats
+  document.getElementById('sFlag').textContent = flagged;
+  document.getElementById('sTotal').textContent = FILES.length;
+  document.getElementById('sMax').textContent = viewMax + 'd';
+  document.getElementById('sClean').textContent = below;
+  document.getElementById('sPark').textContent = parked;
+  document.getElementById('sNew').textContent = newToday;
+  document.getElementById('tblCnt').textContent = filtered.length + ' files';
+
+  // Ticker
+  const crits = FILES.filter(f=>f.days!==null&&f.days>=10).sort((a,b)=>b.days-a.days);
+  document.getElementById('tickerText').textContent = crits.length
+    ? crits.map(f=>`⚑ [${f.comp}] ${f.subject.slice(0,55)}… — ${f.officer} — ${f.days}d PENDING`).join('   ·   ')
+    : 'No critical files (≥10 days) in current view';
+
+  // Change log
+  document.getElementById('chgCnt').textContent = CHANGES.length + ' changes';
+  if (CHANGES.length > 0) {
+    document.getElementById('changeLog').innerHTML = CHANGES.map(c=>`
+      <div class="cl-item">
+        <span class="cl-tag ${c.type}">${c.label}</span>
+        <div class="cl-body">${c.desc}</div>
+      </div>`).join('');
+  }
+
+  // Sort
+  const sorted = [...filtered].sort((a,b)=>{
+    let av=a[sortCol], bv=b[sortCol];
+    if(sortCol==='days'){av=av??-1;bv=bv??-1;}
+    if(typeof av==='string') return sortDir*av.localeCompare(bv);
+    return sortDir*(av-bv);
+  });
+
+  // Table
+  const tbody = document.getElementById('tBody');
+  const empty = document.getElementById('emptyEl');
+  if (!sorted.length) { tbody.innerHTML=''; empty.style.display='block'; }
+  else {
+    empty.style.display='none';
+    tbody.innerHTML = sorted.map((f,i)=>{
+      const fl = f.days!==null&&f.days>=threshold;
+      const pct = f.days!==null ? Math.min((f.days/Math.max(maxAllDays,1))*100,100) : 0;
+      const dc = f.days>=15?'#ef4444':f.days>=7?'#f59e0b':'#10b981';
+      let dbHtml = '';
+      if (f._isNew) dbHtml = `<span class="db new">NEW</span>`;
+      else if (f.status==='Parked') dbHtml = `<span class="db prk">PARKED</span>`;
+      else if (f.days>=15) dbHtml = `<span class="db crit">${f.days}</span>`;
+      else if (f.days>=7) dbHtml = `<span class="db warn">${f.days}</span>`;
+      else dbHtml = `<span class="db ok">${f.days}</span>`;
+      return `<tr class="${fl?'fr':''}" style="animation-delay:${i*.025}s">
+        <td><span class="fno">${f.sno}</span></td>
+        <td><div class="fno">${f.comp}</div><div class="comp">${f.fileNo?f.fileNo.slice(0,20):''}</div></td>
+        <td><div class="subj">${f.subject&&f.subject.length>80?f.subject.slice(0,80)+'…':f.subject}</div></td>
+        <td><div class="ofcr">${f.officer||'—'}</div><div class="desig">${f.designation||''}</div></td>
+        <td><span style="font-family:var(--font-mono);font-size:10px;color:var(--muted)">${f.openDate||'—'}</span></td>
+        <td><span class="stc ${f._isNew?'new':f.status?.toLowerCase()||'inbox'}">${f._isNew?'NEW':f.status||'—'}</span></td>
+        <td>${dbHtml}${f.days!==null?`<div class="daybar"><div class="daybar-f" style="width:${pct}%;background:${dc}"></div></div>`:''}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Officer load
+  const om = {};
+  filtered.forEach(f=>{
+    if(!om[f.officer]) om[f.officer]={count:0,maxD:0,desig:f.designation||''};
+    om[f.officer].count++;
+    if(f.days!==null&&f.days>om[f.officer].maxD) om[f.officer].maxD=f.days;
+  });
+  const officers = Object.entries(om).sort((a,b)=>b[1].count-a[1].count);
+  const maxOF = officers.length?officers[0][1].count:1;
+  document.getElementById('oCnt').textContent = officers.length+' officers';
+  document.getElementById('oList').innerHTML = officers.slice(0,8).map(([n,d],i)=>`
+    <div class="oi">
+      <div class="oi-rank">${String(i+1).padStart(2,'0')}</div>
+      <div class="oi-info">
+        <div class="oi-name" title="${n}">${n}</div>
+        <div class="oi-sub">${d.desig.slice(0,28)}</div>
+        <div class="oi-bar"><div class="oi-bar-f" style="width:${(d.count/maxOF)*100}%"></div></div>
+      </div>
+      <div class="oi-r">
+        <div class="oi-cnt">${d.count} files</div>
+        ${d.maxD>0?`<div class="oi-max" style="color:${d.maxD>=10?'#ef4444':d.maxD>=5?'#f59e0b':'#10b981'}">${d.maxD}d</div>`:''}
+      </div>
+    </div>`).join('') || '<div style="padding:14px;font-size:11px;color:var(--muted);font-family:var(--font-mono)">No data</div>';
+
+  // Section breakdown
+  const sm = {};
+  filtered.forEach(f=>{
+    if(!sm[f.section]) sm[f.section]={count:0,maxD:0};
+    sm[f.section].count++;
+    if(f.days!==null&&f.days>sm[f.section].maxD) sm[f.section].maxD=f.days;
+  });
+  const secs = Object.entries(sm).sort((a,b)=>b[1].count-a[1].count);
+  document.getElementById('sList').innerHTML = secs.slice(0,8).map(([n,d])=>`
+    <div class="si">
+      <div class="si-name" title="${n}">${n.replace('O/o ','')}</div>
+      <div class="si-cnt">${d.count}</div>
+      ${d.maxD>0?`<div class="si-max">${d.maxD}d</div>`:''}
+    </div>`).join('') || '<div style="padding:12px;font-size:11px;color:var(--muted)">No data</div>';
+}
+
+function showOverlay(msg, step) {
+  document.getElementById('parsingMsg').textContent = msg;
+  document.getElementById('parsingStep').textContent = step;
+  document.getElementById('parsingOverlay').classList.add('show');
+}
+function hideOverlay() {
+  document.getElementById('parsingOverlay').classList.remove('show');
+}
+</script>
+</body>
+</html>
